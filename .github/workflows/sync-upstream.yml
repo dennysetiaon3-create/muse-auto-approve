@@ -25,6 +25,11 @@ on:
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Submit the current version to AMO even if already synced/released'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -51,7 +56,10 @@ jobs:
           synced=$(cat .github/upstream-version.txt 2>/dev/null || echo none)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$tag" != "$synced" ]; then
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Forced run for $tag (e.g. first AMO listed submission)."
+          elif [ "$tag" != "$synced" ]; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
             echo "Upstream $tag is newer than synced $synced."
           elif ! gh release view "v$version-firefox" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
