@@ -52,7 +52,7 @@ jobs:
           if [ "$tag" != "$synced" ]; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
             echo "Upstream $tag is newer than synced $synced."
-          elif ! gh release view "v$version-firefox" >/dev/null 2>&1; then
+          elif ! gh release view "v$version-firefox" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
             echo "Already synced to $tag, but the Firefox release is missing."
           else
@@ -149,16 +149,16 @@ jobs:
           else
             notes="$notes This .xpi is unsigned: use temporary install (about:debugging), Firefox Developer/Nightly, or ESR with xpinstall.signatures.required=false."
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$XPI" dist/updates.json --clobber
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$XPI" dist/updates.json --clobber
           else
-            gh release create "$tag" "$XPI" dist/updates.json \
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" "$XPI" dist/updates.json \
               --title "Firefox $version" --notes "$notes" --target main
           fi
 
       - name: Open an issue on failure
         if: failure() && steps.check.outputs.needed == 'true'
         run: |
-          gh issue create \
+          gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "Upstream sync failed for ${{ steps.check.outputs.tag }}" \
             --body "The scheduled sync to upstream ${{ steps.check.outputs.tag }} failed. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} — nothing half-merged was pushed; check whether upstream restructured code that scripts/apply-firefox.mjs patches, or whether the merge needs a human."
