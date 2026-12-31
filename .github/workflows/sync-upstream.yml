@@ -1,0 +1,164 @@
+# Keep this Firefox fork in step with upstream releases.
+#
+# Daily (and on manual dispatch): look at the latest release of
+# homieyangg/muse-auto-approve. If it is newer than .github/upstream-version.txt
+# (or its Firefox release is missing), merge that tag, re-apply the Firefox
+# port (scripts/apply-firefox.mjs), run the tests, pack the .xpi, push, and
+# publish a v<version>-firefox release with the .xpi and updates.json.
+#
+# Optional signing: set AMO_JWT_ISSUER and AMO_JWT_SECRET secrets (from
+# addons.mozilla.org developer credentials) and the .xpi is signed through
+# AMO's unlisted channel, which is what makes it installable permanently in
+# release Firefox and auto-updatable via updates.json. Without the secrets
+# the release ships the unsigned .xpi (temporary install / Developer /
+# Nightly / ESR with signatures relaxed).
+#
+# Note: scheduled workflows are disabled in forks until enabled once in the
+# Actions tab, and GitHub pauses schedules after 60 days without repo
+# activity. If a merge cannot be resolved automatically, this workflow
+# opens an issue instead of pushing anything half-merged.
+name: Sync upstream + Firefox release
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: sync-upstream
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: homieyangg/muse-auto-approve
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check upstream latest release
+        id: check
+        run: |
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          version=${tag#v}
+          synced=$(cat .github/upstream-version.txt 2>/dev/null || echo none)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$tag" != "$synced" ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream $tag is newer than synced $synced."
+          elif ! gh release view "v$version-firefox" >/dev/null 2>&1; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Already synced to $tag, but the Firefox release is missing."
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "Already synced to $tag with its Firefox release. Nothing to do."
+          fi
+
+      - name: Merge upstream tag and re-apply the Firefox port
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream "https://github.com/$UPSTREAM.git" 2>/dev/null || true
+          git fetch upstream "refs/tags/${{ steps.check.outputs.tag }}:refs/tags/${{ steps.check.outputs.tag }}"
+          # -X theirs: on conflicting hunks upstream wins; the Firefox port is
+          # then re-applied deterministically by scripts/apply-firefox.mjs.
+          git merge --no-edit -X theirs "${{ steps.check.outputs.tag }}"
+          node scripts/apply-firefox.mjs
+          echo "${{ steps.check.outputs.tag }}" > .github/upstream-version.txt
+
+      - name: Test
+        if: steps.check.outputs.needed == 'true'
+        run: node --test tests/*.test.js
+
+      - name: Pack .xpi
+        if: steps.check.outputs.needed == 'true'
+        run: bash scripts/pack-firefox.sh
+
+      - name: Sign via AMO (only if credentials are configured)
+        if: steps.check.outputs.needed == 'true'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          version='${{ steps.check.outputs.version }}'
+          xpi="dist/muse-auto-approve-firefox-${version}.xpi"
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::warning::AMO_JWT_ISSUER/AMO_JWT_SECRET not set; releasing the unsigned .xpi."
+            echo "XPI=$xpi" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # web-ext signs a directory, not a zip: stage the packed files first
+          rm -rf dist-signed staging && mkdir -p staging dist-signed
+          unzip -q "$xpi" -d staging
+          npx --yes web-ext sign --channel unlisted \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+            --source-dir staging --artifacts-dir dist-signed
+          signed=$(ls dist-signed/*.xpi | head -1)
+          cp "$signed" "$xpi"
+          echo "XPI=$xpi" >> "$GITHUB_ENV"
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+
+      - name: Generate updates.json
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          version='${{ steps.check.outputs.version }}'
+          hash=$(sha256sum "$XPI" | cut -d' ' -f1)
+          cat > dist/updates.json <<EOF
+          {
+            "addons": {
+              "muse-auto-approve-firefox@dennysetiaon3-create.github.io": {
+                "updates": [
+                  {
+                    "version": "$version",
+                    "update_link": "https://github.com/${{ github.repository }}/releases/download/v${version}-firefox/muse-auto-approve-firefox-${version}.xpi",
+                    "update_hash": "sha256:$hash"
+                  }
+                ]
+              }
+            }
+          }
+          EOF
+          cat dist/updates.json
+
+      - name: Commit and push
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No tree changes to commit."
+          else
+            git commit -m "Sync upstream ${{ steps.check.outputs.tag }} + Firefox port"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish Firefox release
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          version='${{ steps.check.outputs.version }}'
+          tag="v${version}-firefox"
+          notes="Firefox build of upstream ${{ steps.check.outputs.tag }} (https://github.com/$UPSTREAM/releases/tag/${{ steps.check.outputs.tag }}), synced and ported automatically. See README.firefox.md for install and signing notes."
+          if [ -n "${SIGNED:-}" ]; then
+            notes="$notes This .xpi is signed via AMO (unlisted) and installs permanently in release Firefox."
+          else
+            notes="$notes This .xpi is unsigned: use temporary install (about:debugging), Firefox Developer/Nightly, or ESR with xpinstall.signatures.required=false."
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$XPI" dist/updates.json --clobber
+          else
+            gh release create "$tag" "$XPI" dist/updates.json \
+              --title "Firefox $version" --notes "$notes" --target main
+          fi
+
+      - name: Open an issue on failure
+        if: failure() && steps.check.outputs.needed == 'true'
+        run: |
+          gh issue create \
+            --title "Upstream sync failed for ${{ steps.check.outputs.tag }}" \
+            --body "The scheduled sync to upstream ${{ steps.check.outputs.tag }} failed. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} — nothing half-merged was pushed; check whether upstream restructured code that scripts/apply-firefox.mjs patches, or whether the merge needs a human."
