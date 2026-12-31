@@ -6,12 +6,14 @@
 # port (scripts/apply-firefox.mjs), run the tests, pack the .xpi, push, and
 # publish a v<version>-firefox release with the .xpi and updates.json.
 #
-# Optional signing: set AMO_JWT_ISSUER and AMO_JWT_SECRET secrets (from
-# addons.mozilla.org developer credentials) and the .xpi is signed through
-# AMO's unlisted channel, which is what makes it installable permanently in
-# release Firefox and auto-updatable via updates.json. Without the secrets
-# the release ships the unsigned .xpi (temporary install / Developer /
-# Nightly / ESR with signatures relaxed).
+# Optional AMO listed submission: set AMO_JWT_ISSUER and AMO_JWT_SECRET
+# secrets (from addons.mozilla.org developer credentials) and each synced
+# version is also submitted to AMO's listed channel (public listing;
+# metadata in store/amo/amo-metadata.json, package built by
+# scripts/pack-amo-listed.sh without update_url). Submission is not
+# publication: the version enters Mozilla's review queue. Without the
+# secrets only the GitHub release ships, with the unsigned .xpi (temporary
+# install / Developer / Nightly / ESR with signatures relaxed).
 #
 # Note: scheduled workflows are disabled in forks until enabled once in the
 # Actions tab, and GitHub pauses schedules after 60 days without repo
@@ -81,7 +83,7 @@ jobs:
         if: steps.check.outputs.needed == 'true'
         run: bash scripts/pack-firefox.sh
 
-      - name: Sign via AMO (only if credentials are configured)
+      - name: Submit to AMO listed (only if credentials are configured)
         if: steps.check.outputs.needed == 'true'
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
@@ -89,21 +91,24 @@ jobs:
         run: |
           version='${{ steps.check.outputs.version }}'
           xpi="dist/muse-auto-approve-firefox-${version}.xpi"
+          echo "XPI=$xpi" >> "$GITHUB_ENV"
           if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
-            echo "::warning::AMO_JWT_ISSUER/AMO_JWT_SECRET not set; releasing the unsigned .xpi."
-            echo "XPI=$xpi" >> "$GITHUB_ENV"
+            echo "::warning::AMO_JWT_ISSUER/AMO_JWT_SECRET not set; skipping the AMO listed submission, releasing the unsigned .xpi on GitHub only."
             exit 0
           fi
-          # web-ext signs a directory, not a zip: stage the packed files first
-          rm -rf dist-signed staging && mkdir -p staging dist-signed
-          unzip -q "$xpi" -d staging
-          npx --yes web-ext sign --channel unlisted \
-            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
-            --source-dir staging --artifacts-dir dist-signed
-          signed=$(ls dist-signed/*.xpi | head -1)
-          cp "$signed" "$xpi"
-          echo "XPI=$xpi" >> "$GITHUB_ENV"
-          echo "SIGNED=1" >> "$GITHUB_ENV"
+          bash scripts/pack-amo-listed.sh
+          # Listed submission enters Mozilla's review queue; do not block the
+          # GitHub release on approval, but surface a hard submit failure.
+          if npx --yes web-ext sign --channel listed \
+              --amo-metadata store/amo/amo-metadata.json \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+              --source-dir dist/amo-listed --artifacts-dir dist-signed \
+              --approval-timeout 0; then
+            echo "AMO_SUBMITTED=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::AMO listed submission did not complete (review may still be pending, or the upload was rejected); check the Developer Hub."
+            echo "AMO_SUBMITTED=pending" >> "$GITHUB_ENV"
+          fi
 
       - name: Generate updates.json
         if: steps.check.outputs.needed == 'true'
@@ -144,8 +149,8 @@ jobs:
           version='${{ steps.check.outputs.version }}'
           tag="v${version}-firefox"
           notes="Firefox build of upstream ${{ steps.check.outputs.tag }} (https://github.com/$UPSTREAM/releases/tag/${{ steps.check.outputs.tag }}), synced and ported automatically. See README.firefox.md for install and signing notes."
-          if [ -n "${SIGNED:-}" ]; then
-            notes="$notes This .xpi is signed via AMO (unlisted) and installs permanently in release Firefox."
+          if [ -n "${AMO_SUBMITTED:-}" ]; then
+            notes="$notes This version was also submitted to addons.mozilla.org (listed); once Mozilla approves it, install/update from AMO for a permanently signed copy. The .xpi attached here is the unsigned self-hosted build."
           else
             notes="$notes This .xpi is unsigned: use temporary install (about:debugging), Firefox Developer/Nightly, or ESR with xpinstall.signatures.required=false."
           fi
