@@ -72,7 +72,9 @@ dijalankan manual:
    apa pun yang setengah jadi.
 
 Catatan GitHub: workflow terjadwal di fork mati secara default — aktifkan
-sekali di tab **Actions**. GitHub juga menjeda jadwal sesudah 60 hari repo
+sekali di tab **Actions**, dan set **Settings → Actions → General →
+Workflow permissions** ke *Read and write permissions* (tanpa itu langkah
+publish release gagal 403). GitHub juga menjeda jadwal sesudah 60 hari repo
 tanpa aktivitas; menjalankan workflow manual sekali menghidupkannya lagi.
 
 ## Build lokal
