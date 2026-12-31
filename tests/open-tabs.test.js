@@ -43,6 +43,7 @@ function makeBackground({ tabs = [], store = { sync: {}, local: {}, session: {} 
     chrome: {
       runtime: {
         getManifest: () => MANIFEST,
+        getURL: p => p,
         onInstalled: { addListener: fn => installed.push(fn) },
         onStartup: { addListener: fn => startup.push(fn) },
         onMessage: { addListener() {} },

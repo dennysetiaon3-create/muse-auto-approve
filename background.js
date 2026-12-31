@@ -1,6 +1,8 @@
 'use strict';
 
-importScripts('shared.js');
+// Firefox loads shared.js via background.scripts (event page, no importScripts);
+// Chrome's service worker still needs the explicit import.
+if (typeof AAM === 'undefined' && typeof importScripts === 'function') importScripts('shared.js');
 
 const BADGE_COLOR = '#dc2626';
 const NEWS_DOT_COLOR = '#0866ff';
@@ -30,7 +32,7 @@ async function ensureSetup() {
   } else if (!mode && !local.welcomeShown) {
     await chrome.storage.sync.set({ mode: 'trusted' });
     await chrome.storage.local.set({ installedAt: Date.now(), welcomeShown: true });
-    chrome.tabs.create({ url: 'welcome.html' });
+    chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
   }
   await checkVersionNews(local, existingUser);
 }

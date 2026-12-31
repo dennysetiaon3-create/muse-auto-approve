@@ -11,8 +11,8 @@ const AAM = (() => {
   // Each permission type seen on a purchase card is its own local key, so writes from several tabs never overwrite
   // each other
   const PURCHASE_KEY_PREFIX = 'purchasePolicy:';
-  const STORE_URL = 'https://chromewebstore.google.com/detail/hbcimibdadjhancbpjibbhnhlcflmoii';
-  const REPO_URL = 'https://github.com/homieyangg/muse-auto-approve';
+  const STORE_URL = 'https://github.com/dennysetiaon3-create/muse-auto-approve/releases';
+  const REPO_URL = 'https://github.com/dennysetiaon3-create/muse-auto-approve';
 
   const INVISIBLE_RE = /[‎‏⁦-⁩]/g;
   const HOST_RE = /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}/i;

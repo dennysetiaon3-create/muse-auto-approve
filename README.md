@@ -4,6 +4,10 @@
 
 <h1 align="center">Auto Approve for Muse</h1>
 
+> **Firefox:** this fork is the Firefox build. Install, signing, and the
+> automatic upstream-sync setup are documented in [README.firefox.md](README.firefox.md).
+
+
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/hbcimibdadjhancbpjibbhnhlcflmoii"><img src="https://img.shields.io/chrome-web-store/v/hbcimibdadjhancbpjibbhnhlcflmoii?label=Chrome%20Web%20Store" alt="Chrome Web Store"></a>
 </p>

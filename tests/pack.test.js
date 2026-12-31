@@ -17,7 +17,7 @@ function packed() {
 function scriptsInManifest() {
   const manifest = JSON.parse(read('manifest.json'));
   const files = manifest.content_scripts.flatMap(c => c.js);
-  files.push(manifest.background.service_worker, manifest.action.default_popup, manifest.options_ui.page);
+  files.push(...(manifest.background.scripts ?? [manifest.background.service_worker]), manifest.action.default_popup, manifest.options_ui.page);
   return files;
 }
 

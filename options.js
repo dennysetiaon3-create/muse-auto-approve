@@ -5,7 +5,7 @@ const $ = sel => document.querySelector(sel);
 const URLS = {
   help: `${AAM.REPO_URL}#readme`,
   issue: `${AAM.REPO_URL}/issues`,
-  rate: `${AAM.STORE_URL}/reviews`,
+  rate: AAM.STORE_URL,
   changelog: `${AAM.REPO_URL}/releases`,
 };
 const PAGES = ['general', 'sites', 'chats', 'actions', 'log', 'backup', 'about'];
