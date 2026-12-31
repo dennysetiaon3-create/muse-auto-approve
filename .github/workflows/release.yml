@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   release:
+    if: github.repository == 'homieyangg/muse-auto-approve'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
