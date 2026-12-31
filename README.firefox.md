@@ -35,13 +35,18 @@ hilang saat merge.
 Firefox rilis hanya memasang ekstensi bertanda tangan Mozilla secara
 permanen. Tiga jalur:
 
-1. **Bertanda tangan (permanen + update otomatis)** — butuh kredensial AMO.
-   Buat akun di [addons.mozilla.org](https://addons.mozilla.org), ambil API
-   key di halaman developer credentials, simpan sebagai secret repo
+1. **Publik di AMO (permanen + update otomatis)** — paket submit-nya sudah
+   disiapkan di `store/amo/` (metadata listing, catatan reviewer, privacy
+   policy, langkah manual). Buat akun di
+   [addons.mozilla.org](https://addons.mozilla.org), ambil API key di
+   halaman developer credentials, simpan sebagai secret repo
    `AMO_JWT_ISSUER` dan `AMO_JWT_SECRET`, lalu jalankan workflow
-   *Sync upstream + Firefox release* manual sekali. Release berikutnya
-   `.xpi`-nya ditandatangani lewat channel unlisted AMO dan Firefox akan
-   meng-update sendiri lewat `updates.json`.
+   *Sync upstream + Firefox release* manual sekali: workflow men-submit
+   versi itu ke channel **listed** AMO (`scripts/pack-amo-listed.sh`
+   membangun paket tanpa `update_url`, yang ditolak AMO untuk add-on
+   listed). Submit masuk antrean review Mozilla; sesudah disetujui,
+   ekstensi terbit publik di AMO dan update dilayani AMO. Jalur GitHub
+   Releases + `updates.json` tetap jalan untuk build self-hosted.
 2. **Sementara (tanpa tanda tangan)** — unduh `.xpi` dari
    [Releases](https://github.com/dennysetiaon3-create/muse-auto-approve/releases),
    buka `about:debugging#/runtime/this-firefox`, *Load Temporary Add-on*,
@@ -66,7 +71,7 @@ dijalankan manual:
    jalankan `scripts/apply-firefox.mjs`, catat versi baru.
 3. Jalankan seluruh tes (`node --test tests/*.test.js`, termasuk
    `tests/firefox.test.js`), pack `.xpi` (`scripts/pack-firefox.sh`),
-   tandatangani bila secret AMO ada, buat `updates.json`.
+   submit ke AMO listed bila secret AMO ada, buat `updates.json`.
 4. Push ke `main` dan terbitkan release `v<versi>-firefox`.
 5. Kalau merge/port/tes gagal, workflow membuka issue dan tidak mendorong
    apa pun yang setengah jadi.
